@@ -1,64 +1,57 @@
-# 🌍 Bagmati River Corridor LULC Change Analysis (2015-2024)
+# Bagmati River corridor: land cover change, 2015–2024
 
-## Project Overview
-This project maps and analyzes land cover changes over a 9-year period (2015–2024) across the Bagmati River watershed in Nepal (~3,750 km²), stretching from Kathmandu down to Rautahat. This vital corridor faces intense, simultaneous pressure from rapid urban expansion, agricultural transformations, and climate-driven hydrological shifts.
+Land cover mapping and change analysis for the Bagmati River watershed in Nepal (about 3,750 km², from Kathmandu to Rautahat), using Landsat imagery in Google Earth Engine.
 
-Using **Google Earth Engine (GEE)** and **QGIS**, this pipeline processes dry-season Landsat 8 (2015) and Landsat 9 (2024) surface reflectance composites. A Random Forest classifier categorizes the landscape into four distinct land cover types to accurately quantify environmental dynamics.
+## Results
 
----
+Areas are from the 2015–2024 transition matrix, which counts only pixels that are cloud-free in both years.
 
-## Key Findings & Summary
-* **Forest Recovery (+117.8 km²):** Sparse vegetation recovered to dense forest, indicating positive landscape conservation and active reforestation initiatives, particularly along parts of the Chure range.
-* **Forest Degradation (-69.6 km²):** Dense forest tracks degraded into sparse or fragmented vegetation.
-* **Urban Expansion (+70.3 km²):** Agricultural land and sparse areas were converted into built-up infrastructure, reflecting the heavy urbanization footprint of the corridor.
-* **Hydrological Shifts:** Major channel migrations and floodplain variations were captured in the southern Terai region.
+| Class | 2015 (km²) | 2024 (km²) | Net change (km²) |
+|---|---:|---:|---:|
+| Dense vegetation | 2,148.8 | 2,199.6 | +50.8 |
+| Sparse or degraded vegetation | 989.6 | 928.4 | −61.2 |
+| Built-up or bare soil | 244.9 | 262.8 | +17.9 |
+| Water | 96.2 | 88.7 | −7.5 |
 
-![Work Summary](https://github.com/Missionbhattarai/Bagmati-NDVI_LULC-analysis/blob/main/Work%20summary%20Bagmati%20Corridor.png)
+The largest transitions between classes:
 
----
+- Sparse to dense vegetation: 117.8 km²
+- Sparse vegetation to built-up or bare soil: 70.3 km²
+- Dense to sparse vegetation: 69.6 km²
 
-## Methodology & Technical Features
-To achieve an **Overall Accuracy of ~84%** across both epochs, this workflow implements several advanced remote sensing techniques:
+Overall accuracy on held-out samples is 83.7 % for 2015 (kappa 0.782) and 83.9 % for 2024 (kappa 0.786). The reference labels come from ESA WorldCover 2021, so this measures agreement with WorldCover, not with field data.
 
-1. **Automated Training Pipelines:** Replaced traditional, tedious manual digitization by extracting a reproducible 600-sample training set directly from **ESA WorldCover 2021** using stratified random sampling.
-2. **Temporal Stability Filter:** Applied a strict NDVI difference threshold ($|NDVI_{2024} - NDVI_{2015}| < 0.10$) prior to extracting 2015 training coordinates. This prevents 2021 land cover labels from "poisoning" historical training pixels that had already undergone changes.
-3. **Topographic Context Fusion:** Incorporated Copernicus DEM-derived terrain bands (**elevation, slope, and aspect**) directly into the Random Forest feature stack to dramatically reduce terrain-shadow misclassifications in Nepal's complex mountain topography.
-4. **Epoch-Specific Classifiers:** Rather than using a single model, separate Random Forest classifiers (100 trees) were trained independently on 2015 and 2024 spectral data to account for variations in sensor calibrations and atmospheric baselines.
-5. **Seasonal Hydrological Masking:** Deployed a modified monsoon-season MNDWI mask to correctly isolate and classify the seasonally dry Bagmati riverbed as water, avoiding systemic misclassification as bare soil or built-up area.
+## Method
 
-**Data & Infrastructure:** Google Earth Engine (JavaScript API), QGIS, Landsat Collection 2 (Tier 1 SR), ESA WorldCover v200, Copernicus DEM (30m).
+1. **Imagery.** Cloud-masked dry-season median composites: Landsat 8 (November 2015 to February 2016) and Landsat 9 (November 2024 to February 2025), Collection 2 surface reflectance, 30 m.
+2. **Predictors.** Spectral bands, NDBI, MNDWI and NDVI (NDVI for 2015 only), with elevation, slope and aspect from the Copernicus DEM.
+3. **Training samples.** Stratified random points from ESA WorldCover 2021, grouped into four classes. The 2015 points are limited to pixels where NDVI changed by less than 0.10 between the two dates.
+4. **Classification.** A separate Random Forest (100 trees) for each year, with a 70/30 split between training and test samples.
+5. **Water.** A 2024 monsoon-season MNDWI mask assigns the seasonally dry riverbed to water in both maps.
 
----
+## Maps
 
-## Spatial Visualizations
+![Land cover in 2015 and 2024](LULC%20Bagmati.png)
 
-### 1. Land Use / Land Cover Classification (2015 vs. 2024)
-The classified maps illustrate the baseline distribution of dense vegetation, sparse vegetation, built-up areas, and water bodies across the watershed, pinpointing heavy urban growth around the valley floor and agricultural zones.
+![NDVI in 2015 and 2024](NDVI%20Bagmati.png)
 
-![LULC Classification Maps](https://github.com/Missionbhattarai/Bagmati-NDVI_LULC-analysis/blob/main/LULC%20Bagmati.png)
+## Files
 
-### 2. NDVI Vegetation Index & Landscape Greenness
-The Normalized Difference Vegetation Index (NDVI) profiles highlight density changes in the canopy layer, validating the areas of forest recovery observed within the Chure range intervals.
+| File | Content |
+|---|---|
+| `bagmati_lulc.js` | Earth Engine script: composites, classification, accuracy, change detection and exports |
+| `Sankeydiagram.py` | Interactive Sankey diagram of the transitions (Plotly) |
+| `*.png` | Maps and summary graphic |
 
-![NDVI Analysis Maps](https://github.com/Missionbhattarai/Bagmati-NDVI_LULC-analysis/blob/main/NDVI%20Bagmati.png)
+## How to run
 
----
+1. Paste `bagmati_lulc.js` into the [Earth Engine Code Editor](https://code.earthengine.google.com/). Import the basin boundary as `watershed` and a Copernicus DEM image as `dem`, then run it.
+2. For the diagram, run `pip install plotly` and then `python Sankeydiagram.py`.
 
-## Interactive Transition Modeling (Sankey Diagram)
-To ensure absolute mathematical consistency, an exact land cover transition matrix was computed for all cloud-free, unmasked pixels present across both study years. 
+## Data
 
-Instead of dealing with static mismatching graphics, the transitions are modeled programmatically. The logic aggregates specific trajectory values (e.g., Dense Forest to Built-up) to yield an internally consistent flow network.
+Landsat Collection 2 (USGS), ESA WorldCover v200 (2021) and Copernicus DEM (30 m).
 
-* **To generate the interactive visualization:** Run the included `sankey_diagram.py` script. This script utilizes Python's `Plotly` engine to render a dynamic Sankey diagram where the node area totals perfectly balance the individual inbound and outbound trajectory paths.
+## Author
 
----
-
-## 📂 Repository Structure
-* `bagmati_lulc.js` : Full production JavaScript pipeline ready to copy-paste directly into the Google Earth Engine Code Editor.
-* `sankey_diagram.py` : Clean Python script containing the raw console-derived transition matrix and Plotly layout properties.
-* `Work summary Bagmati Corridor.png` : Core project infographic highlighting key classification targets and statistical breakdowns.
-* `LULC Bagmati.png` : Final cartographic layout comparing 2015 and 2024 classification outputs.
-* `NDVI Bagmati.png` : Visual comparative maps of vegetation index performance across the watershed corridor.
-
----
-*Developed as part of an advanced geospatial analysis series.*
+Mission Bhattarai

@@ -1,4 +1,6 @@
-// ── NOTE: 'watershed' and 'dem' come from your GEE Imports panel ──────
+// Requires two imports in the Earth Engine Code Editor:
+//   watershed  basin boundary (FeatureCollection)
+//   dem        Copernicus DEM (Image; band 1 = elevation)
 
 var aoi = watershed.geometry();
 Map.centerObject(aoi, 10);
@@ -39,8 +41,7 @@ function maskL8clouds(image) {
               .updateMask(satMask);
 }
 
-// ── EXPORT FUNCTION — defined early so all calls below work ───────────
-// FIX: was defined at the bottom, after it was already being called.
+// ── EXPORT FUNCTION ────────────────────────────────────────────────────
 function exportToDrive(image, name) {
   Export.image.toDrive({
     image:       image.toFloat(),
@@ -80,12 +81,11 @@ var mndwi2024 = img2024.normalizedDifference(['SR_B3','SR_B6']).rename('MNDWI');
 var ndbi2015  = img2015.normalizedDifference(['SR_B6','SR_B5']).rename('NDBI');
 var mndwi2015 = img2015.normalizedDifference(['SR_B3','SR_B6']).rename('MNDWI');
 
-// img2024: NDBI + MNDWI only (24 bands) — preserves original 83.9% accuracy
-// Adding NDVI to img2024 shifts GEE's computational graph and breaks the
-// randomColumn split even with seed=42, causing accuracy to drop unpredictably.
+// 2024: NDBI and MNDWI (24 bands). NDVI is left out because adding it changed
+// the random split and lowered the test accuracy (83.9 % without NDVI).
 img2024 = img2024.addBands([ndbi2024, mndwi2024]);
 
-// img2015: NDBI + MNDWI + NDVI (25 bands) — NDVI fixes class 1↔2 confusion
+// 2015: NDBI, MNDWI and NDVI (25 bands). NDVI reduces confusion between classes 1 and 2.
 img2015 = img2015.addBands([ndbi2015, mndwi2015, ndvi2015]);
 
 print('img2024 bands (should be 24):', img2024.bandNames());
@@ -256,14 +256,12 @@ var lulc2015corrected = lulc2015.where(waterMask, 4).rename('LULC_2015');
 Map.addLayer(lulc2024corrected, {min:1, max:4,
   palette:['#1A6B1A','#A6D96A','#C0C0B8','#185FA5']}, 'LULC 2024 corrected');
 
-// FIX: reassign corrected versions before they are used in change detection
+// Use the corrected maps for change detection
 lulc2024 = lulc2024corrected;
 lulc2015 = lulc2015corrected;
 
 // ── CHANGE DETECTION ──────────────────────────────────────────────────
-// FIX: lulcChange is now defined HERE, before changeSimple uses it below.
-// In your pasted code, changeSimple appeared before lulcChange was defined,
-// causing "Cannot read property 'eq' of undefined" on the lulcChange.eq(11) call.
+// Transition code = 10 × class in 2015 + class in 2024
 
 var ndviDiff = ndvi2024.subtract(ndvi2015).rename('NDVI_Change');
 
@@ -282,11 +280,11 @@ var changeStats = ee.Image.pixelArea().divide(1e6).addBands(lulcChange).reduceRe
 print('Transition areas (km²):', changeStats);
 
 // ── SIMPLIFIED CHANGE MAP ─────────────────────────────────────────────
-// FIX: now appears AFTER lulcChange is defined — this is what caused the error.
 // Class 1 = stable (no meaningful change)
 // Class 2 = vegetation loss (dense/sparse → builtup)
 // Class 3 = vegetation gain (builtup → dense/sparse)
-// Class 0 = everything else (water transitions etc.)
+// Class 4 = water dynamics (any change to or from water)
+// Class 0 = masked or unclassified
 var changeSimple = ee.Image(0)
   .where(
     lulcChange.eq(11).or(lulcChange.eq(22))
